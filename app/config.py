@@ -13,6 +13,7 @@ class config:
     SESSION_LIFETIME = timedelta(days=7)  # set the session lifetime
     # set the session desactivation timer after a disconnection
     SESSION_IDLE_TIMEOUT = timedelta(days=1)
+    AUTH_COOKIE_NAME = "todo_session"
 
 
 class prod_config(config):

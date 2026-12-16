@@ -1,6 +1,8 @@
 import logging
+
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
+
 from .conn_inst import conn
 from ..data.models import do_list, element, user
 from .errors import NotFound, Unauthorized
@@ -60,6 +62,11 @@ def post_element(user_id, list_id, name, content="") -> element:
         [user_id, list_id, name, content],
     )
     return element.dict_put(data)
+
+
+def get_user(user_id: int) -> user | None:
+    data = conn.get_x("users", id=user_id)
+    return user.dict_put(data) if data is not None else None
 
 
 def get_lists(user_id) -> list[do_list]:
