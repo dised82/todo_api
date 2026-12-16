@@ -31,21 +31,21 @@ create table users(
   name varchar(255),
   username varchar(25) unique,
   password_hash text not null,
-  created_at timestamp default now()
+  created_at timestamptz default now()
 );
 
 create table list(
   id serial primary key,
   name varchar(255),
-  user_id integer,
+  user_id integer not null,
   foreign key (user_id) references users(id)
   on delete cascade
 );
 
 create table element(
   id serial primary key,
-  list_id integer,
-  user_id integer,
+  list_id integer not null,
+  user_id integer not null,
   name varchar(255),
   content text,
   state boolean not null default False,
@@ -54,3 +54,16 @@ create table element(
   foreign key (list_id) references list(id)
   on delete cascade
 );
+
+-- this table will store the session as there will be on the seerver side fo more control on the connections 
+create table session(
+  token_hash varchar primary key,
+  user_id integer not null,
+  created_at timestamptz default now(),
+  last_seen timestamptz default now(),
+  expire_at timestamptz not null,
+  foreign key (user_id) references users(id)
+  on delete cascade
+);
+
+create index session_user_id_idx on session(user_id); -- the index is created to improve the performace on disconnction and delete if the table is too big 

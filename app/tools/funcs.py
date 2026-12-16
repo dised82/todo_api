@@ -3,7 +3,7 @@ import logging
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 
-from ..data.conn import Connexion
+from .conn_inst import conn
 from ..data.models import do_list, element, user
 from .errors import NotFound, Unauthorized
 
@@ -24,8 +24,6 @@ def verify(stored_hash, password):
         log.warning("password verification Error")
         return False
 
-
-conn = Connexion()
 
 # here lies every functions we need
 

@@ -1,3 +1,6 @@
+import sys
+import warnings
+
 from psycopg import sql
 
 from ..config import data_url
@@ -20,12 +23,36 @@ class Connexion:
         return self._pool
 
     @property
+    def is_open(self):
+        # True while the real psycopg pool exists (db_pool.stop() sets it to None)
+        return bool(self.pool._pool)
+
+    @property
     def trans(self):
         return self._trans
 
     def __del__(self):
-        if getattr(self, "_pool", None):
-            self._pool.stop()
+        # __del__ is only an ALARM: closing is the owner's job (with, atexit, stop()).
+        # Each guard below returns early; only a real leak reaches the end.
+
+        # 1. interpreter shutdown: modules are being torn down and joining
+        #    threads is forbidden (PythonFinalizationError) -> touch nothing
+        if sys.is_finalizing():
+            return
+
+        # 2. half-built object: if __init__ failed, self._pool was never set
+        #    (getattr avoids the AttributeError)
+        if getattr(self, "_pool", None) is None:
+            return
+
+        # 3. already closed properly (stop() or atexit): normal case, stay silent
+        if not self.is_open:
+            return
+
+        # 4. leak: destroyed while still open -> warn first, then close as a safety net
+        #    (ResourceWarning is hidden by default: run with `python -X dev` to see it)
+        warnings.warn("Connexion was not closed: call pool.stop()", ResourceWarning)
+        self.pool.stop()
 
     def get_x(self, table: str, **filters):
 
