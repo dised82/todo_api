@@ -1,8 +1,6 @@
 import logging
-
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
-
 from .conn_inst import conn
 from ..data.models import do_list, element, user
 from .errors import NotFound, Unauthorized

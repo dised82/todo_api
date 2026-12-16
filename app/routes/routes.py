@@ -1,28 +1,15 @@
 from http import HTTPStatus
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, jsonify
 
-log = Blueprint('routes', __name__)
 
-bp = Blueprint('routes', __name__)
+bp = Blueprint("routes", __name__)
 
-commands = {
-    "signup":{
-        "type" : 'GET',
-        "verb" : 'link/signup/<type:data>'
-        }
-}
-# here lies all the connection commands/routes 
-@log.route("/", methods=['POST'])
-@log.route("/login", methods=['POST'])
-def login():
-    data = request.get_json() 
-    return jsonify(data), HTTPStatus.ACCEPTED
+commands = {"signup": {"type": "GET", "verb": "link/signup/<type:data>"}}
+
+
 # here lies all the main routes
 @bp.route("/")
 @bp.route("/index")
 def index():
     return jsonify(commands), HTTPStatus.OK
-
-
-
