@@ -31,7 +31,7 @@ def get_row(token):
 
 def set_cols(token, **cols):
     """Change columns of a session row directly, to fake the passing of time."""
-    conn.patch("session", cols, "token_hash", _hash_token(token))
+    conn.patch("session", cols, token_hash=_hash_token(token))
 
 
 class TestHashToken(unittest.TestCase):

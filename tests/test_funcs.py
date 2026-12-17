@@ -5,8 +5,16 @@ import unittest
 
 from app.data.models import user
 from app.tools.conn_inst import conn
-from app.tools.errors import AlreadyExists, InvalidData
-from app.tools.funcs import get_user, post_user, validate_credentials
+from app.tools.errors import AlreadyExists, InvalidData, NotFound
+from app.tools.funcs import (
+    delete_list,
+    get_user,
+    patch_list,
+    post_element,
+    post_list,
+    post_user,
+    validate_credentials,
+)
 
 from .base import DBTestCase
 
@@ -78,7 +86,7 @@ class TestPostUser(unittest.TestCase):
 
     def tearDown(self):
         for u in self.created:
-            conn.delete("users", "id", u.id)
+            conn.delete("users", id=u.id)
 
     def test_creates_the_user(self):
         u = post_user(self.username, "password1")
@@ -103,3 +111,81 @@ class TestPostUser(unittest.TestCase):
         # "from None": the DB error is not chained to the new one
         self.assertIsNone(ctx.exception.__cause__)
         self.assertTrue(ctx.exception.__suppress_context__)
+
+
+class TwoUsersCase(unittest.TestCase):
+    """Alice and Bob, two temporary users; Bob owns a list named "courses"."""
+
+    def setUp(self):
+        def new_user():
+            name = "test_" + secrets.token_hex(8)
+            return conn.post("users", ["username", "password_hash"], [name, "x"])["id"]
+
+        self.alice = new_user()
+        self.bob = new_user()
+        self.bob_list = post_list(self.bob, "courses")
+
+    def tearDown(self):
+        # cascade: their lists and elements go too
+        conn.delete("users", id=self.alice)
+        conn.delete("users", id=self.bob)
+
+
+class TestPatchList(TwoUsersCase):
+    def test_owner_can_rename(self):
+        renamed = patch_list(self.bob, self.bob_list.id, "marché")
+        self.assertEqual(renamed.name, "marché")
+        self.assertEqual(renamed.id, self.bob_list.id)
+        self.assertEqual(renamed.user_id, self.bob)
+
+    def test_other_user_cannot_rename(self):
+        # Alice targets Bob's list id: 404 and Bob's list is untouched
+        with self.assertRaises(NotFound):
+            patch_list(self.alice, self.bob_list.id, "pirate")
+        row = conn.get_x("list", id=self.bob_list.id)
+        self.assertEqual(row["name"], "courses")
+        self.assertEqual(row["user_id"], self.bob)
+
+    def test_set_where_inversion_attack(self):
+        # replay of the bug found in review: Alice "renames" a list that does
+        # not exist to the name of Bob's list. With set/where inverted this
+        # moved Bob's list to id 999999 and gave it to Alice.
+        with self.assertRaises(NotFound):
+            patch_list(self.alice, 999999, "courses")
+        row = conn.get_x("list", id=self.bob_list.id)
+        self.assertIsNotNone(row)  # Bob's list still has its id
+        self.assertEqual(row["user_id"], self.bob)  # and still belongs to Bob
+        self.assertIsNone(conn.get_x("list", id=999999))
+
+    def test_only_the_target_list_changes(self):
+        # Bob has two lists with the same name: renaming one leaves the other
+        other = post_list(self.bob, "courses")
+        patch_list(self.bob, self.bob_list.id, "marché")
+        self.assertEqual(conn.get_x("list", id=other.id)["name"], "courses")
+
+    def test_name_is_validated(self):
+        with self.assertRaises(InvalidData):
+            patch_list(self.bob, self.bob_list.id, "")
+
+
+class TestDeleteList(TwoUsersCase):
+    def test_owner_can_delete(self):
+        deleted = delete_list(self.bob, self.bob_list.id)
+        self.assertEqual(deleted.id, self.bob_list.id)
+        self.assertIsNone(conn.get_x("list", id=self.bob_list.id))
+
+    def test_other_user_cannot_delete(self):
+        # Alice targets Bob's list id: 404 and the list still exists
+        with self.assertRaises(NotFound):
+            delete_list(self.alice, self.bob_list.id)
+        self.assertIsNotNone(conn.get_x("list", id=self.bob_list.id))
+
+    def test_unknown_list_is_not_found(self):
+        with self.assertRaises(NotFound):
+            delete_list(self.bob, 999999)
+
+    def test_elements_go_with_the_list(self):
+        # on delete cascade: the elements of a deleted list are deleted too
+        el = post_element(self.bob, self.bob_list.id, "lait")
+        delete_list(self.bob, self.bob_list.id)
+        self.assertIsNone(conn.get_x("element", id=el.id))

@@ -76,7 +76,7 @@ class TestLogin(AuthRoutesCase):
         self.real_user = post_user(self.username, self.PASSWORD)
 
     def tearDown(self):
-        conn.delete("users", "id", self.real_user.id)  # cascade: its sessions too
+        conn.delete("users", id=self.real_user.id)  # cascade: its sessions too
         super().tearDown()
 
     def login(self, body=None, **kwargs):
@@ -228,7 +228,7 @@ class TestSignup(AuthRoutesCase):
         # remove the user created through the route (if any)
         row = conn.get_x("users", username=self.username)
         if row is not None:
-            conn.delete("users", "id", row["id"])
+            conn.delete("users", id=row["id"])
         super().tearDown()
 
     def signup(self, body):

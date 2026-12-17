@@ -44,4 +44,4 @@ class DBTestCase(unittest.TestCase):
 
     def tearDown(self):
         # deleting the user also deletes its sessions (on delete cascade)
-        conn.delete("users", "id", self.user_id)
+        conn.delete("users", id=self.user_id)

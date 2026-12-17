@@ -49,6 +49,15 @@ def validate_credentials(username: str, password: str):
         raise InvalidData("password must be at least 8 characters")
 
 
+def validate_name(name: str):
+    if not isinstance(name, str):
+        raise InvalidData("name must be a string")
+    if not name.strip():
+        raise InvalidData("name is required")
+    if len(name) > 255:
+        raise InvalidData("name must be at most 255 characters")
+
+
 # managing the lists as entities
 
 
@@ -63,7 +72,9 @@ def post_user(username: str, password: str) -> user:
 
 
 def post_list(user_id, name: str) -> do_list:
+    validate_name(name)
     data = conn.post("list", ["user_id", "name"], [user_id, name])
+
     return do_list.dict_put(data)
 
 
@@ -91,9 +102,13 @@ def get_lists(user_id) -> list[do_list]:
     return [do_list.dict_put(x) for x in data]
 
 
-def get_list(user_id, list_id) -> list[element]:
+def get_list(user_id, list_id) -> dict:
+    row = conn.get_x("list", id=list_id, user_id=user_id)
+    if row is None:
+        raise NotFound("list not found")
     data = conn.get_all("element", list_id=list_id, user_id=user_id)
-    return [element.dict_put(i) for i in data]
+    row["elements"] = [element.dict_put(i) for i in data]
+    return row
 
 
 def get_element(user_id, list_id, element_id) -> element | None:
@@ -101,3 +116,35 @@ def get_element(user_id, list_id, element_id) -> element | None:
     if data is not None:
         return element.dict_put(data)
     return None
+
+
+def patch_list(user_id, list_id, name):
+    validate_name(name)
+    data = conn.patch("list", {"name": name}, id=list_id, user_id=user_id)
+    if data is None:
+        raise NotFound("list not found")
+    return do_list.dict_put(data)
+
+
+def patch_element(user_id, list_id, element_id, **changes):
+
+    data = conn.patch(
+        "element", changes, user_id=user_id, list_id=list_id, id=element_id
+    )
+    if data is None:
+        raise NotFound("element not found")
+    return element.dict_put(data)
+
+
+def delete_list(user_id, list_id):
+    data = conn.delete("list", user_id=user_id, id=list_id)
+    if data is None:
+        raise NotFound("list not found")
+    return do_list.dict_put(data)
+
+
+def delete_element(user_id, list_id, element_id):
+    data = conn.delete("element", user_id=user_id, list_id=list_id, id=element_id)
+    if data is None:
+        raise NotFound("element not found")
+    return element.dict_put(data)

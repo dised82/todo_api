@@ -35,14 +35,14 @@ def get_session_user_id(token: str | None) -> int | None:
     now = datetime.now(UTC)
 
     if now >= row["expire_at"]:
-        conn.delete("session", "token_hash", token_hash)
+        conn.delete("session", token_hash=token_hash)
         return None
 
     if now - row["last_seen"] > config.SESSION_IDLE_TIMEOUT:
-        conn.delete("session", "token_hash", token_hash)
+        conn.delete("session", token_hash=token_hash)
         return None
     if now - row["last_seen"] > timedelta(minutes=5):
-        conn.patch("session", {"last_seen": now}, "token_hash", token_hash)
+        conn.patch("session", {"last_seen": now}, token_hash=token_hash)
 
     return row["user_id"]
 
@@ -51,4 +51,4 @@ def delete_session(token: str | None):
     if not token:
         return
     token_hash = _hash_token(token)
-    conn.delete("session", "token_hash", token_hash)
+    conn.delete("session", token_hash=token_hash)

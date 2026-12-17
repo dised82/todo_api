@@ -105,28 +105,71 @@ class Connexion:
                 raise RuntimeError("returned no row")
             return row
 
-    def delete(self, table: str, key: str, value):
+    def delete(self, table: str, **filters):
 
-        query = sql.SQL("delete from {} where {} = %s returning *").format(
-            sql.Identifier(table), sql.Identifier(key)
+        if not filters:
+            raise ValueError("at least one filer is required")
+
+        where = sql.SQL(" and ").join(
+            sql.SQL("{} = %s").format(sql.Identifier(col)) for col in filters
+        )
+
+        query = sql.SQL("delete from {} where {} returning *").format(
+            sql.Identifier(table), where
         )
 
         with self.trans.transaction() as cur:
-            cur.execute(query, (value,))
-            return cur.fetchone()
+            cur.execute(query, tuple(filters.values()))
+            result = cur.fetchone()
+            return result
 
-    def patch(self, table: str, data: dict, key: str, value):
+        #    def delete(self, table: str, key: str, value):
+
+        #            query = sql.SQL("delete from {} where {} = %s returning *").format(
+        #            sql.Identifier(table), sql.Identifier(key)
+        #            )
+
+        #        with self.trans.transaction() as cur:
+        #            cur.execute(query, (value,))
+
+        #           return cur.fetchone()
+
+    def patch(self, table: str, data: dict, **filters):
+
+        if not filters:
+            raise ValueError("at least one filer is required")
         if not data:
-            raise ValueError("nothing to update ")
+            raise ValueError("nothing to update")
 
-        query = sql.SQL("update {} set {} where {} = %s returning *").format(
-            sql.Identifier(table),
-            sql.SQL(", ").join(
-                sql.SQL("{} = %s").format(sql.Identifier(col)) for col in data
-            ),
-            sql.Identifier(key),
+        _set = sql.SQL(", ").join(
+            sql.SQL("{} = %s").format(sql.Identifier(col)) for col in data
+        )
+
+        _where = sql.SQL(" and ").join(
+            sql.SQL("{} = %s").format(sql.Identifier(col)) for col in filters
+        )
+
+        query = sql.SQL("update {} set {} where {} returning *").format(
+            sql.Identifier(table), _set, _where
         )
 
         with self.trans.transaction() as cur:
-            cur.execute(query, [*data.values(), value])
-            return cur.fetchall()
+            cur.execute(query, [*data.values(), *filters.values()])
+            result = cur.fetchone()
+            return result
+
+    # def patch_old(self, table: str, data: dict, key: str, value):
+    #     if not data:
+    #         raise ValueError("nothing to update ")
+
+    #     query = sql.SQL("update {} set {} where {} = %s returning *").format(
+    #         sql.Identifier(table),
+    #         sql.SQL(", ").join(
+    #             sql.SQL("{} = %s").format(sql.Identifier(col)) for col in data
+    #         ),
+    #         sql.Identifier(key),
+    #     )
+
+    #     with self.trans.transaction() as cur:
+    #         cur.execute(query, [*data.values(), value])
+    #         return cur.fetchall()

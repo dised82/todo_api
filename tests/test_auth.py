@@ -135,7 +135,7 @@ class TestLoginRequired(DBTestCase):
         # session past expire_at -> refused like no session at all
         token = create_session(self.user_id)
         past = datetime.now(UTC) - timedelta(minutes=1)
-        conn.patch("session", {"expire_at": past}, "token_hash", _hash_token(token))
+        conn.patch("session", {"expire_at": past}, token_hash=_hash_token(token))
         r = self.get_private(token)
         self.assertEqual(r.status_code, 401)
 
