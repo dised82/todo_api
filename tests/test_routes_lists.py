@@ -20,7 +20,9 @@ class ListsRoutesCase(DBTestCase):
     def setUp(self):
         super().setUp()  # user A
         row = conn.post(
-            "users", ["username", "password_hash"], ["test_" + secrets.token_hex(8), "x"]
+            "users",
+            ["username", "password_hash"],
+            ["test_" + secrets.token_hex(8), "x"],
         )
         self.other_id = row["id"]  # user B
 
@@ -74,9 +76,7 @@ class TestCreateList(ListsRoutesCase):
 
     def test_owner_comes_from_the_session_not_the_body(self):
         # a client sending user_id must NOT create a list for someone else
-        r = self.client.post(
-            "/lists", json={"name": "piege", "user_id": self.other_id}
-        )
+        r = self.client.post("/lists", json={"name": "piege", "user_id": self.other_id})
         self.assertEqual(r.get_json()["user_id"], self.user_id)
         self.assertEqual(self.other_client.get("/lists").get_json(), [])
 
@@ -139,7 +139,9 @@ class TestGetOneList(OneListCase):
         self.assertEqual(unknown.get_json(), r.get_json())
 
     def test_not_logged_in_is_401(self):
-        self.assertEqual(self.anonymous.get(f"/lists/{self.b_list_id}").status_code, 401)
+        self.assertEqual(
+            self.anonymous.get(f"/lists/{self.b_list_id}").status_code, 401
+        )
 
     def test_non_integer_id_is_404(self):
         # <int:list_id>: /lists/abc does not even match the route
@@ -203,3 +205,151 @@ class TestDeleteOneList(OneListCase):
         self.other_client.delete(f"/lists/{self.b_list_id}")
         r = self.other_client.delete(f"/lists/{self.b_list_id}")
         self.assertEqual(r.status_code, 404)
+
+
+class ElementsCase(OneListCase):
+    """B owns a list with one element "lait"; A tries to reach it."""
+
+    def setUp(self):
+        super().setUp()
+        r = self.other_client.post(
+            f"/lists/{self.b_list_id}/elements", json={"name": "lait"}
+        )
+        self.b_el_id = r.get_json()["id"]
+        self.el_url = f"/lists/{self.b_list_id}/elements/{self.b_el_id}"
+
+    def b_el_row(self):
+        return conn.get_x("element", id=self.b_el_id)
+
+
+class TestCreateElement(ElementsCase):
+    def test_owner_creates_201(self):
+        r = self.other_client.post(
+            f"/lists/{self.b_list_id}/elements",
+            json={"name": "pain", "content": "complet"},
+        )
+        self.assertEqual(r.status_code, 201)
+        body = r.get_json()
+        self.assertEqual((body["name"], body["content"]), ("pain", "complet"))
+        self.assertFalse(body["state"])  # unchecked by default
+        self.assertEqual(body["list_id"], self.b_list_id)
+
+    def test_content_defaults_to_name(self):
+        r = self.other_client.post(
+            f"/lists/{self.b_list_id}/elements", json={"name": "oeufs"}
+        )
+        self.assertEqual(r.get_json()["content"], "oeufs")
+
+    def test_element_appears_in_the_list(self):
+        body = self.other_client.get(f"/lists/{self.b_list_id}").get_json()
+        self.assertEqual([e["name"] for e in body["elements"]], ["lait"])
+
+    def test_other_user_cannot_add_to_the_list(self):
+        r = self.client.post(f"/lists/{self.b_list_id}/elements", json={"name": "spam"})
+        self.assertEqual(r.status_code, 404)
+        self.assertEqual(r.get_json(), {"error": "list not found"})
+
+    def test_invalid_input_is_400(self):
+        for body in (
+            {},
+            {"name": ""},
+            {"name": 1},
+            {"name": "x" * 256},
+            {"name": "ok", "content": 5},
+        ):
+            with self.subTest(body=body):
+                r = self.other_client.post(
+                    f"/lists/{self.b_list_id}/elements", json=body
+                )
+                self.assertEqual(r.status_code, 400)
+
+    def test_not_logged_in_is_401(self):
+        r = self.anonymous.post(f"/lists/{self.b_list_id}/elements", json={"name": "x"})
+        self.assertEqual(r.status_code, 401)
+
+
+class TestGetElement(ElementsCase):
+    def test_owner_gets_it(self):
+        r = self.other_client.get(self.el_url)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.get_json()["name"], "lait")
+
+    def test_other_user_gets_404(self):
+        r = self.client.get(self.el_url)
+        self.assertEqual(r.status_code, 404)
+        self.assertEqual(r.get_json(), {"error": "element not found"})
+
+    def test_wrong_list_in_url_is_404(self):
+        # the element exists but not in THIS list
+        other_list = self.other_client.post("/lists", json={"name": "autre"}).get_json()
+        r = self.other_client.get(f"/lists/{other_list['id']}/elements/{self.b_el_id}")
+        self.assertEqual(r.status_code, 404)
+
+
+class TestPatchElement(ElementsCase):
+    def test_check_the_element(self):
+        r = self.other_client.patch(self.el_url, json={"state": True})
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.get_json()["state"])
+        self.assertTrue(self.b_el_row()["state"])
+
+    def test_several_fields_at_once(self):
+        r = self.other_client.patch(
+            self.el_url, json={"name": "lait demi", "content": "2L", "state": True}
+        )
+        body = r.get_json()
+        self.assertEqual(
+            (body["name"], body["content"], body["state"]), ("lait demi", "2L", True)
+        )
+
+    def test_other_user_gets_404_and_nothing_changes(self):
+        r = self.client.patch(self.el_url, json={"state": True})
+        self.assertEqual(r.status_code, 404)
+        self.assertFalse(self.b_el_row()["state"])
+
+    def test_cannot_move_or_steal_the_element(self):
+        # A owns a list; B tries to move his element into it, or give it to A
+        a_list = self.client.post("/lists", json={"name": "liste de A"}).get_json()
+        r = self.other_client.patch(
+            self.el_url,
+            json={"list_id": a_list["id"], "user_id": self.user_id, "id": 1},
+        )
+        self.assertEqual(r.status_code, 400)  # nothing allowed left to update
+        row = self.b_el_row()
+        self.assertEqual(row["list_id"], self.b_list_id)
+        self.assertEqual(row["user_id"], self.other_id)
+
+    def test_forbidden_fields_are_ignored_next_to_allowed_ones(self):
+        r = self.other_client.patch(
+            self.el_url, json={"state": True, "user_id": self.user_id}
+        )
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(self.b_el_row()["user_id"], self.other_id)
+
+    def test_invalid_values_are_400(self):
+        for body in (
+            {},
+            {"state": "yes"},
+            {"state": 1},
+            {"name": ""},
+            {"content": 5},
+            {"name": "x" * 256},
+        ):
+            with self.subTest(body=body):
+                r = self.other_client.patch(self.el_url, json=body)
+                self.assertEqual(r.status_code, 400)
+        row = self.b_el_row()
+        self.assertEqual((row["name"], row["state"]), ("lait", False))
+
+
+class TestDeleteElement(ElementsCase):
+    def test_owner_deletes(self):
+        r = self.other_client.delete(self.el_url)
+        self.assertEqual(r.status_code, 200)
+        self.assertIsNone(self.b_el_row())
+        self.assertEqual(self.other_client.get(self.el_url).status_code, 404)
+
+    def test_other_user_gets_404_and_element_survives(self):
+        r = self.client.delete(self.el_url)
+        self.assertEqual(r.status_code, 404)
+        self.assertIsNotNone(self.b_el_row())

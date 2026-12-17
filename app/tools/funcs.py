@@ -8,6 +8,8 @@ from ..data.models import do_list, element, user
 from .conn_inst import conn
 from .errors import AlreadyExists, InvalidData, NotFound, Unauthorized
 
+ALLOWED_ELEMENT_FIELDS = {"name", "content", "state"}
+
 ph = PasswordHasher()
 log = logging.getLogger(__name__)
 
@@ -79,6 +81,9 @@ def post_list(user_id, name: str) -> do_list:
 
 
 def post_element(user_id, list_id, name, content="") -> element:
+    validate_name(name)
+    if not isinstance(content, str):
+        raise InvalidData("content must be a string")
     if not conn.get_x("list", id=list_id, user_id=user_id):
         raise NotFound("list not found")
     if content == "":
@@ -111,11 +116,12 @@ def get_list(user_id, list_id) -> dict:
     return row
 
 
-def get_element(user_id, list_id, element_id) -> element | None:
+def get_element(user_id, list_id, element_id) -> element:
     data = conn.get_x("element", id=element_id, list_id=list_id, user_id=user_id)
-    if data is not None:
-        return element.dict_put(data)
-    return None
+    if data is None:
+        raise NotFound("element not found")
+
+    return element.dict_put(data)
 
 
 def patch_list(user_id, list_id, name):
@@ -126,7 +132,20 @@ def patch_list(user_id, list_id, name):
     return do_list.dict_put(data)
 
 
-def patch_element(user_id, list_id, element_id, **changes):
+def patch_element(user_id, list_id, element_id, changes: dict) -> element:
+    changes = {k: v for k, v in changes.items() if k in ALLOWED_ELEMENT_FIELDS}
+
+    if not changes:
+        raise InvalidData("nothing to update")
+
+    if "name" in changes:
+        validate_name(changes["name"])
+
+    if "content" in changes and not isinstance(changes["content"], str):
+        raise InvalidData("content must be a string")
+
+    if "state" in changes and not isinstance(changes["state"], bool):
+        raise InvalidData("state must be a boolean")
 
     data = conn.patch(
         "element", changes, user_id=user_id, list_id=list_id, id=element_id
