@@ -2,7 +2,6 @@ from http import HTTPStatus
 
 from flask import Blueprint, jsonify
 
-
 bp = Blueprint("routes", __name__)
 
 commands = {"signup": {"type": "GET", "verb": "link/signup/<type:data>"}}

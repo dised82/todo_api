@@ -2,10 +2,11 @@ import logging
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
+from psycopg.errors import UniqueViolation
 
-from .conn_inst import conn
 from ..data.models import do_list, element, user
-from .errors import NotFound, Unauthorized
+from .conn_inst import conn
+from .errors import AlreadyExists, InvalidData, NotFound, Unauthorized
 
 ph = PasswordHasher()
 log = logging.getLogger(__name__)
@@ -29,19 +30,35 @@ def verify(stored_hash, password):
 
 
 def authenticate(username: str, password: str) -> user:
+    if not isinstance(username, str) or not isinstance(password, str):
+        raise InvalidData("username and password must be strings")
     x = conn.get_x("users", username=username)
     if x and verify(x["password_hash"], password):
         return user.dict_put(x)
     raise Unauthorized("Wrong username or password.")
 
 
+def validate_credentials(username: str, password: str):
+    if not isinstance(username, str) or not isinstance(password, str):
+        raise InvalidData("username and password must be strings")
+    if not username.strip():
+        raise InvalidData("username is required")
+    if len(username) > 25:
+        raise InvalidData("username must be at most 25 characters")
+    if len(password) < 8:
+        raise InvalidData("password must be at least 8 characters")
+
+
 # managing the lists as entities
 
 
 def post_user(username: str, password: str) -> user:
-    data = conn.post(
-        "users", ["username", "password_hash"], [username, ph.hash(password)]
-    )
+    try:
+        data = conn.post(
+            "users", ["username", "password_hash"], [username, ph.hash(password)]
+        )
+    except UniqueViolation:
+        raise AlreadyExists("username already taken") from None
     return user.dict_put(data)
 
 

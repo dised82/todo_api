@@ -1,5 +1,6 @@
-from flask import Response, current_app, g, request
 from functools import wraps
+
+from flask import Response, current_app, g, request
 
 from .errors import Unauthorized
 from .funcs import get_user
