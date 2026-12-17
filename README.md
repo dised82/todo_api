@@ -24,7 +24,7 @@ SHA-256 hash.
 ## Installation
 
 ```sh
-git clone <repo-url> todo-api
+git clone https://github.com/dised82/todo_api.git todo-api
 cd todo-api
 python -m venv venv
 venv/bin/pip install -r requirements.txt
@@ -49,7 +49,7 @@ then use the same one in `DATABASE_URL` (see below).
 ### Tables
 
 | Table | Content |
-|---|---|
+| --- | --- |
 | `users` | `id`, `name`, `username` (unique, max 25), `password_hash` (argon2), `created_at` |
 | `list` | `id`, `name`, `user_id` |
 | `element` | `id`, `list_id`, `user_id`, `name`, `content`, `state` (checked or not) |
@@ -62,14 +62,14 @@ Deleting a user deletes their lists, elements and sessions (`on delete cascade`)
 The settings live in `app/config.py`. They can be overridden with environment variables:
 
 | Variable | Use |
-|---|---|
+| --- | --- |
 | `DATABASE_URL` | PostgreSQL connection string, e.g. `postgresql://todo_conn:<password>@localhost:5432/to_do` |
 | `SECRET_KEY` | Flask secret key (not used by the sessions, which are server-side) |
 
 Session settings (in `config`):
 
 | Setting | Default | Meaning |
-|---|---|---|
+| --- | --- | --- |
 | `SESSION_LIFETIME` | 7 days | absolute lifetime of a session |
 | `SESSION_IDLE_TIMEOUT` | 1 day | a session unused for this long is closed |
 | `AUTH_COOKIE_NAME` | `todo_session` | name of the session cookie |
@@ -93,7 +93,7 @@ All bodies are JSON. Routes marked 🔒 need the session cookie set by `/auth/lo
 ### Authentication
 
 | Method | Route | Body | Success |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `POST` | `/auth/signup` | `{"username", "password"}` | `201` + the user |
 | `POST` | `/auth/login` | `{"username", "password"}` | `200` + the user + session cookie |
 | `GET` | `/auth/me` 🔒 | — | `200` + the user |
@@ -104,7 +104,7 @@ Rules: the username is 1 to 25 characters, the password at least 8 characters.
 ### Lists 🔒
 
 | Method | Route | Body | Success |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `GET` | `/lists` | — | `200` + my lists |
 | `POST` | `/lists` | `{"name"}` | `201` + the list |
 | `GET` | `/lists/<id>` | — | `200` + the list with its `elements` |
@@ -116,7 +116,7 @@ A list name is 1 to 255 characters. Two lists may have the same name.
 ### Elements 🔒
 
 | Method | Route | Body | Success |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `POST` | `/lists/<id>/elements` | `{"name", "content"?}` | `201` + the element |
 | `GET` | `/lists/<id>/elements/<element_id>` | — | `200` + the element |
 | `PATCH` | `/lists/<id>/elements/<element_id>` | any of `{"name", "content", "state"}` | `200` + the element |
@@ -130,7 +130,7 @@ Any other field sent to `PATCH` (`id`, `list_id`, `user_id`…) is ignored.
 ### Errors
 
 | Code | When |
-|---|---|
+| --- | --- |
 | `400` | invalid input (`{"error": "name is required"}`…) |
 | `401` | not logged in, or wrong username / password |
 | `404` | unknown route, or a list / element that does not exist **or is not yours** |
