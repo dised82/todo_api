@@ -6,10 +6,7 @@ from psycopg import sql
 from ..config import data_url
 from .db import db_pool, db_trans
 
-# import psycopg as psyc
-# from contextlib import contextmanager
-
-# here lies the class tha that manages the database connexion
+# here lies the class that manages the database connexion
 data = data_url  # this data will be taken in the config.py
 
 
@@ -57,7 +54,7 @@ class Connexion:
     def get_x(self, table: str, **filters):
 
         if not filters:
-            raise ValueError("at least one filer is required")
+            raise ValueError("at least one filter is required")
 
         where = sql.SQL(" and ").join(
             sql.SQL("{} = %s").format(sql.Identifier(col)) for col in filters
@@ -75,7 +72,7 @@ class Connexion:
     def get_all(self, table: str, **filters):
 
         if not filters:
-            raise ValueError("at least one filer is required")
+            raise ValueError("at least one filter is required")
 
         where = sql.SQL(" and ").join(
             sql.SQL("{} = %s").format(sql.Identifier(col)) for col in filters
@@ -108,7 +105,7 @@ class Connexion:
     def delete(self, table: str, **filters):
 
         if not filters:
-            raise ValueError("at least one filer is required")
+            raise ValueError("at least one filter is required")
 
         where = sql.SQL(" and ").join(
             sql.SQL("{} = %s").format(sql.Identifier(col)) for col in filters
@@ -123,21 +120,10 @@ class Connexion:
             result = cur.fetchone()
             return result
 
-        #    def delete(self, table: str, key: str, value):
-
-        #            query = sql.SQL("delete from {} where {} = %s returning *").format(
-        #            sql.Identifier(table), sql.Identifier(key)
-        #            )
-
-        #        with self.trans.transaction() as cur:
-        #            cur.execute(query, (value,))
-
-        #           return cur.fetchone()
-
     def patch(self, table: str, data: dict, **filters):
 
         if not filters:
-            raise ValueError("at least one filer is required")
+            raise ValueError("at least one filter is required")
         if not data:
             raise ValueError("nothing to update")
 
@@ -157,19 +143,3 @@ class Connexion:
             cur.execute(query, [*data.values(), *filters.values()])
             result = cur.fetchone()
             return result
-
-    # def patch_old(self, table: str, data: dict, key: str, value):
-    #     if not data:
-    #         raise ValueError("nothing to update ")
-
-    #     query = sql.SQL("update {} set {} where {} = %s returning *").format(
-    #         sql.Identifier(table),
-    #         sql.SQL(", ").join(
-    #             sql.SQL("{} = %s").format(sql.Identifier(col)) for col in data
-    #         ),
-    #         sql.Identifier(key),
-    #     )
-
-    #     with self.trans.transaction() as cur:
-    #         cur.execute(query, [*data.values(), value])
-    #         return cur.fetchall()

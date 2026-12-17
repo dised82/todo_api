@@ -3,8 +3,6 @@ from http import HTTPStatus
 from flask import Blueprint, current_app, g, jsonify, request
 
 from ..tools.auth import delete_session_cookie, login_required, set_session_cookie
-
-# from ..data.models import user
 from ..tools.funcs import authenticate, post_user, validate_credentials
 from ..tools.session import create_session, delete_session
 
@@ -40,6 +38,8 @@ def logout():
 @bp.route("/signup", methods=["POST"])
 def signup():
     data = request.get_json(silent=True) or {}
-    validate_credentials(data.get("username", ""), data.get("password", ""))
-    new_user = post_user(data.get("username", ""), data.get("password", ""))
+    username = data.get("username", "")
+    password = data.get("password", "")
+    validate_credentials(username, password)
+    new_user = post_user(username, password)
     return jsonify(new_user), HTTPStatus.CREATED

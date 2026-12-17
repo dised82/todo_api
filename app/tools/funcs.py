@@ -14,7 +14,7 @@ ph = PasswordHasher()
 log = logging.getLogger(__name__)
 
 
-def verify(stored_hash, password):
+def verify(stored_hash, password) -> bool:
     try:
         return ph.verify(stored_hash, password)
     except VerifyMismatchError:
@@ -40,7 +40,7 @@ def authenticate(username: str, password: str) -> user:
     raise Unauthorized("Wrong username or password.")
 
 
-def validate_credentials(username: str, password: str):
+def validate_credentials(username: str, password: str) -> None:
     if not isinstance(username, str) or not isinstance(password, str):
         raise InvalidData("username and password must be strings")
     if not username.strip():
@@ -51,7 +51,7 @@ def validate_credentials(username: str, password: str):
         raise InvalidData("password must be at least 8 characters")
 
 
-def validate_name(name: str):
+def validate_name(name: str) -> None:
     if not isinstance(name, str):
         raise InvalidData("name must be a string")
     if not name.strip():
@@ -124,7 +124,7 @@ def get_element(user_id, list_id, element_id) -> element:
     return element.dict_put(data)
 
 
-def patch_list(user_id, list_id, name):
+def patch_list(user_id, list_id, name) -> do_list:
     validate_name(name)
     data = conn.patch("list", {"name": name}, id=list_id, user_id=user_id)
     if data is None:
