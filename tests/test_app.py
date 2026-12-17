@@ -113,5 +113,53 @@ class TestErrorHandlers(unittest.TestCase):
         )
 
 
+
+class TestFlaskErrorsAreJson(unittest.TestCase):
+    """Errors raised by Flask itself (HTTPException) are JSON too."""
+
+    def setUp(self):
+        self.app = create_app()
+
+        @self.app.route("/_boom")
+        def _boom():
+            # an unexpected bug whose message leaks an internal name
+            raise KeyError("secret_column")
+
+        self.client = self.app.test_client()
+
+    def test_unknown_url_is_json_404(self):
+        r = self.client.get("/does-not-exist")
+        self.assertEqual(r.status_code, 404)
+        self.assertTrue(r.is_json)
+        self.assertEqual(r.get_json(), {"error": "not found"})
+
+    def test_bad_int_in_url_is_json_404(self):
+        # <int:list_id> does not match "abc": Flask's own 404
+        r = self.client.get("/lists/abc")
+        self.assertEqual(r.status_code, 404)
+        self.assertEqual(r.get_json(), {"error": "not found"})
+
+    def test_wrong_method_is_json_405_with_allow_header(self):
+        # get_response() keeps Werkzeug's headers: Allow lists the methods
+        r = self.client.put("/lists")
+        self.assertEqual(r.status_code, 405)
+        self.assertEqual(r.get_json(), {"error": "method not allowed"})
+        allowed = {m.strip() for m in r.headers["Allow"].split(",")}
+        self.assertTrue({"GET", "POST"} <= allowed)
+
+    def test_unexpected_bug_is_json_500_without_details(self):
+        # an uncaught exception becomes InternalServerError (an HTTPException)
+        self.app.logger.disabled = True  # the traceback still goes to the logs
+        r = self.client.get("/_boom")
+        self.assertEqual(r.status_code, 500)
+        self.assertEqual(r.get_json(), {"error": "internal server error"})
+        self.assertNotIn("secret_column", r.get_data(as_text=True))
+
+    def test_app_errors_keep_their_own_handler(self):
+        # the most specific handler wins: AppError is not swallowed by HTTPException
+        r = self.client.get("/auth/me")
+        self.assertEqual(r.get_json(), {"error": "not logged in"})
+
+
 if __name__ == "__main__":
     unittest.main()
